@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Гид по Ярославлю</title>
+    
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <!-- Yandex Maps API -->
+    <script src="https://api-maps.yandex.ru/2.1/?apikey=8e052fe9-09cb-4d4e-acd3-2ad3f9ebb355&lang=ru_RU" type="text/javascript"></script>
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="/styles/globals.css">
+    
+    <!-- Prevent zoom on double tap -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/public/manifest.json">
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/public/favicon.png">
+</head>
+<body>
+    <div id="app" class="min-h-screen bg-background text-foreground transition-colors duration-500">
+        <!-- Loading Screen -->
+        <div id="loading-screen" class="min-h-screen flex items-center justify-center bg-background">
+            <div class="text-center space-y-4">
+                <div class="animate-spin rounded-full h-12 w-12 border-2 border-primary border-t-transparent mx-auto"></div>
+                <p class="text-muted-foreground">Загрузка приложения...</p>
+            </div>
+        </div>
+
+        <!-- Error Screen -->
+        <div id="error-screen" class="min-h-screen flex items-center justify-center bg-background text-foreground p-4 hidden">
+            <div class="text-center space-y-4 max-w-md">
+                <h2 class="text-xl font-semibold text-destructive">Произошла ошибка</h2>
+                <p id="error-message" class="text-muted-foreground"></p>
+                <button id="retry-btn" class="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                    Попробовать снова
+                </button>
+                <details class="text-left mt-4">
+                    <summary class="cursor-pointer text-sm text-muted-foreground">Подробности ошибки</summary>
+                    <pre id="error-details" class="text-xs mt-2 p-2 bg-muted rounded overflow-auto"></pre>
+                </details>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main id="main-content" class="relative pb-20 hidden">
+            <!-- Route Builder Tab -->
+            <div id="route-builder-tab" class="tab-content hidden">
+                <div class="p-4 safe-area-top">
+                    <!-- Header -->
+                    <div class="flex items-center justify-between mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Создать маршрут</h1>
+                            <p class="text-muted-foreground">Выберите категории мест для посещения</p>
+                        </div>
+                        <button id="theme-toggle-route" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Welcome Card -->
+                    <div id="route-welcome-card" class="bg-card border border-border rounded-xl p-6 mb-6 backdrop-blur-sm">
+                        <h3 class="text-lg font-semibold mb-2">Добро пожаловать в гид по Ярославлю!</h3>
+                        <p class="text-muted-foreground mb-4">Создайте персональный маршрут, выбрав интересные вам категории мест. Мы составим оптимальный путь для прогулки.</p>
+                        <div class="flex items-center text-sm text-primary">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            Нажмите "Пропустить" чтобы увидеть это сообщение снова
+                        </div>
+                    </div>
+
+                    <!-- Categories -->
+                    <div class="space-y-4 mb-8">
+                        <h3 class="text-lg font-semibold">Категории мест</h3>
+                        <div id="categories-grid" class="grid grid-cols-2 gap-3">
+                            <!-- Categories will be dynamically generated -->
+                        </div>
+                    </div>
+
+                    <!-- Build Route Button -->
+                    <button id="build-route-btn" class="w-full bg-primary text-primary-foreground py-3 px-6 rounded-xl font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        Построить маршрут
+                    </button>
+                </div>
+            </div>
+
+            <!-- Route Tab -->
+            <div id="route-tab" class="tab-content hidden">
+                <div class="h-screen relative">
+                    <!-- Map Container -->
+                    <div id="yandex-map" class="w-full h-full"></div>
+                    
+                    <!-- Route Header -->
+                    <div class="absolute top-0 left-0 right-0 bg-card/80 backdrop-blur-md border-b border-border p-4 safe-area-top z-10">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="font-semibold">Активный маршрут</h2>
+                                <p id="route-progress" class="text-sm text-muted-foreground">Место 1 из 3</p>
+                            </div>
+                            <button id="theme-toggle-route-active" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Route Info Panel -->
+                    <div class="absolute bottom-20 left-4 right-4 bg-card/90 backdrop-blur-md rounded-xl border border-border p-4 z-10">
+                        <div id="current-place-info" class="space-y-3">
+                            <!-- Current place info will be filled dynamically -->
+                        </div>
+                        <div class="flex gap-3 mt-4">
+                            <button id="complete-route-btn" class="flex-1 bg-primary text-primary-foreground py-2 px-4 rounded-lg font-medium hover:bg-primary/90 transition-colors">
+                                Завершить маршрут
+                            </button>
+                            <button id="next-place-btn" class="flex-1 bg-secondary text-secondary-foreground py-2 px-4 rounded-lg font-medium hover:bg-secondary/90 transition-colors">
+                                Следующее место
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tinder Places Tab -->
+            <div id="tinder-tab" class="tab-content hidden">
+                <div class="min-h-screen bg-background relative overflow-hidden">
+                    <!-- Header -->
+                    <div class="sticky top-0 bg-background/80 backdrop-blur-md border-b border-border p-4 safe-area-top z-10">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h1 class="text-xl font-bold">Выбор мест</h1>
+                                <p class="text-sm text-muted-foreground">Свайпайте или используйте кнопки</p>
+                            </div>
+                            <button id="theme-toggle-tinder" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Cards Stack -->
+                    <div id="cards-container" class="relative h-full p-4 pt-2">
+                        <!-- Cards will be dynamically generated -->
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="absolute bottom-24 left-0 right-0 flex justify-center gap-8 px-4 z-20">
+                        <button id="skip-btn" class="w-16 h-16 bg-destructive/10 text-destructive rounded-full flex items-center justify-center border border-destructive/20 hover:bg-destructive/20 transition-colors">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                        <button id="like-btn" class="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center border border-primary/20 hover:bg-primary/20 transition-colors">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Local Choice Tab -->
+            <div id="local-tab" class="tab-content hidden">
+                <div class="p-4 safe-area-top">
+                    <!-- Header -->
+                    <div class="flex items-center justify-between mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Местные жители</h1>
+                            <p class="text-muted-foreground">Истории и рекомендации от ярославцев</p>
+                        </div>
+                        <button id="theme-toggle-local" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Locals Grid -->
+                    <div id="locals-grid" class="space-y-4">
+                        <!-- Locals will be dynamically generated -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bonuses Tab -->
+            <div id="bonuses-tab" class="tab-content hidden">
+                <div class="p-4 safe-area-top">
+                    <!-- Header -->
+                    <div class="flex items-center justify-between mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Бонусы</h1>
+                            <p class="text-muted-foreground">Специальные предложения от партнеров</p>
+                        </div>
+                        <button id="theme-toggle-bonuses" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Bonuses Grid -->
+                    <div id="bonuses-grid" class="space-y-4">
+                        <!-- Bonuses will be dynamically generated -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile Tab -->
+            <div id="profile-tab" class="tab-content hidden">
+                <div class="p-4 safe-area-top">
+                    <!-- Header -->
+                    <div class="flex items-center justify-between mb-6">
+                        <div>
+                            <h1 class="text-2xl font-bold">Профиль</h1>
+                            <p class="text-muted-foreground">Ваша статистика и достижения</p>
+                        </div>
+                        <button id="theme-toggle-profile" class="p-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/80 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Profile Content -->
+                    <div id="profile-content" class="space-y-6">
+                        <!-- Profile info will be dynamically generated -->
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav id="bottom-nav" class="fixed bottom-0 left-0 right-0 bg-card/80 backdrop-blur-md border-t border-border z-bottom-nav safe-area-bottom hidden">
+            <div class="flex items-center justify-around py-2">
+                <button class="nav-tab flex flex-col items-center p-2 text-muted-foreground hover:text-foreground transition-colors" data-tab="route">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                    </svg>
+                    <span class="text-xs">Маршрут</span>
+                </button>
+                <button class="nav-tab flex flex-col items-center p-2 text-muted-foreground hover:text-foreground transition-colors" data-tab="places">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    <span class="text-xs">Места</span>
+                </button>
+                <button class="nav-tab flex flex-col items-center p-2 text-muted-foreground hover:text-foreground transition-colors" data-tab="local">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                    </svg>
+                    <span class="text-xs">Жители</span>
+                </button>
+                <button class="nav-tab flex flex-col items-center p-2 text-muted-foreground hover:text-foreground transition-colors" data-tab="bonuses">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
+                    </svg>
+                    <span class="text-xs">Бонусы</span>
+                </button>
+                <button class="nav-tab flex flex-col items-center p-2 text-muted-foreground hover:text-foreground transition-colors" data-tab="profile">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                    </svg>
+                    <span class="text-xs">Я</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Modals -->
+        <div id="modal-overlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-modal-backdrop hidden"></div>
+        
+        <!-- Route Confirmation Modal -->
+        <div id="route-confirmation-modal" class="fixed inset-0 z-modal flex items-center justify-center p-4 hidden">
+            <div class="bg-card rounded-xl border border-border max-w-md w-full max-h-[80vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold">Подтвердить маршрут</h3>
+                        <button id="close-route-modal" class="p-2 hover:bg-accent rounded-full transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="route-places-list" class="space-y-3 mb-6">
+                        <!-- Route places will be filled dynamically -->
+                    </div>
+                    <div class="flex gap-3">
+                        <button id="cancel-route" class="flex-1 py-2 px-4 border border-border rounded-lg hover:bg-accent transition-colors">
+                            Отмена
+                        </button>
+                        <button id="start-route" class="flex-1 py-2 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                            Начать маршрут
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Route Stats Modal -->
+        <div id="route-stats-modal" class="fixed inset-0 z-modal flex items-center justify-center p-4 hidden">
+            <div class="bg-card rounded-xl border border-border max-w-md w-full">
+                <div class="p-6">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-2">Маршрут завершен!</h3>
+                        <p class="text-muted-foreground">Отличная прогулка по Ярославлю</p>
+                    </div>
+                    
+                    <div id="stats-content" class="space-y-4 mb-6">
+                        <!-- Stats will be filled dynamically -->
+                    </div>
+                    
+                    <button id="close-stats-modal" class="w-full py-3 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                        Закрыть
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Place Details Modal -->
+        <div id="place-details-modal" class="fixed inset-0 z-modal flex items-center justify-center p-4 hidden">
+            <div class="bg-card rounded-xl border border-border max-w-md w-full max-h-[80vh] overflow-y-auto">
+                <div id="place-details-content">
+                    <!-- Place details will be filled dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Menu Modal -->
+        <div id="menu-modal" class="fixed inset-0 z-modal flex items-center justify-center p-4 hidden">
+            <div class="bg-card rounded-xl border border-border max-w-md w-full max-h-[80vh] overflow-y-auto">
+                <div id="menu-content">
+                    <!-- Menu will be filled dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Onboarding Modal -->
+        <div id="onboarding-modal" class="fixed inset-0 z-modal flex items-center justify-center p-4 hidden">
+            <div class="bg-card rounded-xl border border-border max-w-md w-full">
+                <div class="p-6">
+                    <div id="onboarding-content" class="text-center space-y-4">
+                        <!-- Onboarding content will be filled dynamically -->
+                    </div>
+                    <div class="flex gap-3 mt-6">
+                        <button id="skip-onboarding" class="flex-1 py-2 px-4 border border-border rounded-lg hover:bg-accent transition-colors">
+                            Пропустить
+                        </button>
+                        <button id="continue-onboarding" class="flex-1 py-2 px-4 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                            Продолжить
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script src="/js/data.js"></script>
+    <script src="/js/telegram.js"></script>
+    <script src="/js/userDataService.js"></script>
+    <script src="/js/onboardingService.js"></script>
+    <script src="/js/yandexMap.js"></script>
+    <script src="/js/utils.js"></script>
+    <script src="/js/modals.js"></script>
+    <script src="/js/tabs.js"></script>
+    <script src="/js/app.js"></script>
+</body>
+</html>
